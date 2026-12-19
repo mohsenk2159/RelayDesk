@@ -1,0 +1,32 @@
+#!/bin/bash
+set -eu
+[[ $EUID = 0 ]] || { echo "Run sudo relaydesk"; exit 1; }
+cd /opt/relaydesk
+while true; do
+echo "
+  RelayDesk  /  Server management
+  1  Show service status
+  2  Open dashboard instructions
+  3  Start
+  4  Stop
+  5  Restart
+  6  Reset password and authenticator
+  7  Recent logs
+  8  Show certificate expiry
+  0  Exit"
+read -rp "Select an option: " n
+case "$n" in
+1) systemctl status relaydesk --no-pager || true ;;
+2) echo 'On your own computer, keep this SSH session open:
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8787:127.0.0.1:8787 USER@SERVER_IP
+Replace USER and SERVER_IP with your SSH login and address.
+Then visit http://127.0.0.1:8787 in your browser.' ;;
+3) systemctl start relaydesk ;;
+4) systemctl stop relaydesk ;;
+5) systemctl restart relaydesk ;;
+6) if runuser -u relaydesk -- venv/bin/python -B app.py setup; then systemctl restart relaydesk; fi ;;
+7) journalctl -u relaydesk -n 40 --no-pager ;;
+8) openssl x509 -in /etc/relaydesk/fullchain.pem -noout -subject -enddate ;;
+0) exit ;;
+esac
+done

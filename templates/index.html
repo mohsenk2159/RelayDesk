@@ -1,0 +1,56 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>RelayDesk</title>
+<link rel="stylesheet" href="/static/style.css"><script defer src="/static/ui.js"></script>
+{% macro token(op,key='') %}<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="op" value="{{ op }}"><input type="hidden" name="id" value="{{ key }}">{% endmacro %}
+{% macro logo() %}<strong class="logo"><svg width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#adf4cf"/><path d="M6 17h6l4-9 1 16 4-9h5" fill="none" stroke="#123b36" stroke-width="2.6" stroke-linejoin="round"/></svg>RelayDesk</strong>{% endmacro %}
+{% if not d %}
+<main class="login"><div>{{ logo() }}<h1>Administrator sign in</h1><p>Use your password and authenticator app.</p>
+{% if error %}<p class="warn">{{error}}</p>{% endif %}
+<form method="post"><input type="hidden" name="op" value="login">
+<label>Password<input type="password" name="password" required autocomplete="current-password"></label>
+<label>Authenticator code<input name="otp" placeholder="6 digits" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code" required></label>
+<button class="primary">Sign in →</button></form></div></main>
+{% else %}
+<header><nav>{{ logo() }}<form method="post">{{token('logout')}}<button>Sign out</button></form></nav></header>
+<main>
+{% if error %}<p class="warn" role="alert">{{error}}</p>{% endif %}
+{% if fault %}<p class="warn">Routing stopped. Check server logs. Automatic retry in 10 seconds.</p>{% endif %}
+<div class="line"><h1>Overview</h1><button id="route">Routing settings</button></div>
+<section class="summary">
+<div><small>Relay service</small><h2>{{'Stopped' if fault else 'Running' if count else 'Standby' if d.out else 'Setup needed'}}</h2>{{d.host}} · {{d.port}}</div>
+<div><small>Active accounts</small><h2>{{count}} <span>/ {{d.users|length}}</span></h2>Enabled and within limits</div>
+<div><small>Total usage</small><h2>{{'%.2f'|format((d.users.values()|sum(attribute='used'))/1e9)}} GB</h2>Upload + download</div>
+</section>
+{% if d.out and not d.out.tls %}<p class="warn">The connection to your provider is unencrypted. Subscriber TLS ends here.</p>{% endif %}
+<div class="line"><h2>Subscribers</h2>{% if d.out %}<button class="primary" id="add">＋ Add subscriber</button>{% endif %}</div>
+{% if d.users %}
+<div class="line"><input id="find" type="search" placeholder="Search subscribers" aria-label="Search subscribers"><a href="/">Refresh usage ↻</a></div>
+<div class="scroll"><table><thead><tr><th>Subscriber</th><th>Status</th><th>Usage / limit</th><th>Last day · UTC</th><th>Actions</th></tr></thead><tbody>
+{% for k,c in d.users.items() %}
+<tr data-name="{{c.name}}"><td><b>{{c.name}}</b></td><td><span class="{{status(c)}} pill">{{status(c)}}</span></td>
+<td>{{'%.3f'|format(c.used/1e9)}} / {{c.limit//1000000000}} GB<progress max="{{c.limit}}" value="{{c.used}}"></progress></td>
+<td>{{day(c.until-1)}}</td><td><button data-share="{{link(k)}}" data-key="{{k}}">Share</button>
+<button data-edit="{{k}}" data-name="{{c.name}}" data-size="{{c.limit//1000000000}}" data-date="{{day(c.until-1)}}" data-action="{{'Pause' if c.enabled else 'Resume'}}">Manage</button></td></tr>
+{% endfor %}</tbody></table></div>
+{% else %}
+<article><h2>{{'Add your first subscriber' if d.out else 'Connect your provider'}}</h2><p>{{'Each account gets a private link, traffic limit and expiry date.' if d.out else 'Paste a VLESS link and choose the port subscribers will use.'}}</p>
+{% if not d.out %}<button class="primary" id="start">Set up routing →</button>{% endif %}</article>
+{% endif %}
+<p>Usage is sampled every 3 seconds. Refresh to see the latest totals. Changes to live connections may briefly reconnect all users.</p>
+</main>
+<dialog id="routing"><button class="close" aria-label="Close">×</button><h2>Routing settings</h2>
+<form method="post">{{token('settings')}}
+<label>Provider VLESS link<input name="uri" type="password" autocomplete="off" placeholder="{{'Leave blank to keep current link' if d.out else 'vless://…'}}" {{'required' if not d.out}}></label>
+{% if d.out %}<p>Current endpoint · {{d.out.server}} · {{d.out.server_port}}</p>{% endif %}
+<label class="check"><input type="checkbox" name="plain" value="yes"> I accept that plain VLESS exposes credentials and unencrypted data between servers.</label>
+<label>Inbound TCP port<input type="number" min="1" max="65535" required name="port" value="{{d.port}}"></label>
+<p>Open this port in your firewall. Changing it requires sharing new links. Port 80 is reserved for certificate renewal.</p>
+<button class="primary">Save routing</button></form></dialog>
+<dialog id="editor"><button class="close" aria-label="Close">×</button><h2 id="title"></h2>
+<form method="post" id="account">{{token('edit')}}
+<label>Subscriber name<input name="name" required pattern="[A-Za-z0-9_\-]{1,32}" placeholder="alex-01"></label>
+<label>Traffic limit in GB<input name="size" type="number" min="1" max="100000" required value="50"></label>
+<label>Last day of access (UTC)<input name="date" type="date" required min="{{today}}" value="{{default}}"></label>
+<p>Editing the limit keeps existing usage.</p><button class="primary">Save account</button></form>
+<form id="actions" method="post">{{token('')}}<button type="button" data-op="toggle"></button> <button type="button" data-op="reset">Reset usage</button> <button type="button" data-op="rotate">Replace link</button> <button type="button" data-op="delete">Delete</button></form></dialog>
+<dialog id="share"><button class="close" aria-label="Close">×</button><h2>Private connection link</h2><img alt="Subscriber QR code" id="code"><textarea readonly id="uri" rows="4"></textarea><button class="primary" id="copy">Copy link</button></dialog>
+{% endif %}</html>
